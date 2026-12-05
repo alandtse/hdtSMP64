@@ -422,6 +422,7 @@ jobs:
           prerelease: ${{ github.ref_name != 'master' }}
 
   nexus:
+    name: nexus (${{ matrix.file }})
     # Needs the release for its tag, which the newest-tag check reads.
     needs: [prepare, package, release]
     # A beta goes to the FSMP Beta file. A stable release goes to the main file and to FSMP Beta, so testers move to it.
