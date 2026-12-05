@@ -67,7 +67,7 @@ jobs:
   prepare:
     runs-on: ubuntu-latest
     outputs:
-      # Base version read from CMakeLists.txt (e.g. "2.5.0")
+      # Version the binary is built as: CMakeLists.txt on master, the next release's version elsewhere
       new_version: ${{ steps.versioning.outputs.version }}
       # Full version string used for tags/releases (includes branch+hash postfix for non-master)
       tag_version: ${{ steps.versioning.outputs.tag_version }}
@@ -77,6 +77,10 @@ jobs:
       is_beta: ${{ steps.versioning.outputs.is_beta }}
       # "true" when no stable tag exists yet for the CMakeLists.txt version
       is_new_version: ${{ steps.versioning.outputs.is_new_version }}
+      # Version shown by mod managers (FOMOD info.xml, Nexus): "4.2.0beta3", since MO2 misorders "4.2.0-beta.10"
+      display_version: ${{ steps.versioning.outputs.display_version }}
+      # Tag whose later commits a beta's changelog lists (the previous beta, else the last stable release)
+      changelog_from: ${{ steps.versioning.outputs.changelog_from }}
     steps:
       - name: Checkout
         uses: actions/checkout@v4
@@ -115,30 +119,53 @@ jobs:
             IS_BETA=true
           fi
 
+          # Off master, build as the next release: the last stable release bumped by the Conventional Commit
+          # types since it (breaking -> major, feat -> minor, else patch), or CMakeLists.txt if that is higher.
+          LATEST_STABLE_TAG=$(git tag -l 'v*' | grep -E '^v[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
+          LATEST_STABLE="${LATEST_STABLE_TAG#v}"
+          RANGE="HEAD"
+          if [ -n "$LATEST_STABLE_TAG" ]; then
+            RANGE="${LATEST_STABLE_TAG}..HEAD"
+          fi
+          SUBJECTS=$(git log --no-merges --format=%s "$RANGE")
+          BODIES=$(git log --no-merges --format=%b "$RANGE")
+          IFS=. read -r MAJOR MINOR PATCH <<< "${LATEST_STABLE:-0.0.0}"
+          if grep -qE '^[a-z]+(\([^)]*\))?!:' <<< "$SUBJECTS" || grep -qE '^BREAKING[ -]CHANGE:' <<< "$BODIES"; then
+            NEXT_VERSION="$((MAJOR + 1)).0.0"
+          elif grep -qE '^feat(\([^)]*\))?:' <<< "$SUBJECTS"; then
+            NEXT_VERSION="${MAJOR}.$((MINOR + 1)).0"
+          else
+            NEXT_VERSION="${MAJOR}.${MINOR}.$((PATCH + 1))"
+          fi
+          NEXT_VERSION=$(printf '%s\n%s\n' "$NEXT_VERSION" "$BASE_VERSION" | sort -V | tail -1)
+
+          CHANGELOG_FROM=""
           if [ "$IS_BETA" == "true" ]; then
             if [ "$BRANCH_NAME" != "dev" ]; then
               echo "::error::Betas are published from dev only, not '$RAW_BRANCH'."
               exit 1
             fi
-            LATEST_STABLE=$(git tag -l 'v*' | sed 's/^v//' | grep -E '^[0-9]+\.[0-9]+\.[0-9]+$' | sort -V | tail -1 || true)
-            NEWEST=$(printf '%s\n%s\n' "${LATEST_STABLE:-0.0.0}" "$BASE_VERSION" | sort -V | tail -1)
-            if [ "$IS_NEW_VERSION" != "true" ] || [ "$NEWEST" != "$BASE_VERSION" ]; then
-              echo "::error::CMakeLists.txt is at ${BASE_VERSION}, but the latest release is ${LATEST_STABLE}. Bump the version on dev past the latest release before publishing a beta."
-              exit 1
-            fi
-            LAST_BETA=$(git tag -l "v${BASE_VERSION}-beta.*" | sed -E 's/.*-beta\.//' | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
+            LAST_BETA=$(git tag -l "v${NEXT_VERSION}-beta.*" | sed -E 's/.*-beta\.//' | grep -E '^[0-9]+$' | sort -n | tail -1 || true)
             BETA_NUMBER=$(( ${LAST_BETA:-0} + 1 ))
-            NEW_VERSION="$BASE_VERSION"
-            TAG_VERSION="${BASE_VERSION}-beta.${BETA_NUMBER}"
+            NEW_VERSION="$NEXT_VERSION"
+            TAG_VERSION="${NEXT_VERSION}-beta.${BETA_NUMBER}"
             BUILD_INFO="beta.${BETA_NUMBER}"
+            DISPLAY_VERSION="${NEXT_VERSION}beta${BETA_NUMBER}"
+            CHANGELOG_FROM=$(git tag --merged HEAD -l 'v*-beta.*' | sort -V | tail -1 || true)
+            if [ -z "$CHANGELOG_FROM" ] ||
+               { [ -n "$LATEST_STABLE_TAG" ] && git merge-base --is-ancestor "$CHANGELOG_FROM" "$LATEST_STABLE_TAG"; }; then
+              CHANGELOG_FROM="$LATEST_STABLE_TAG"
+            fi
           elif [ "$BRANCH_NAME" == "master" ]; then
             NEW_VERSION="$BASE_VERSION"
             TAG_VERSION="$NEW_VERSION"
             BUILD_INFO=""
+            DISPLAY_VERSION="$NEW_VERSION"
           else
-            NEW_VERSION="$BASE_VERSION"
-            TAG_VERSION="${BASE_VERSION}-${BRANCH_NAME}-${SHORT_SHA}"
+            NEW_VERSION="$NEXT_VERSION"
+            TAG_VERSION="${NEXT_VERSION}-${BRANCH_NAME}-${SHORT_SHA}"
             BUILD_INFO="${BRANCH_NAME}-${SHORT_SHA}"
+            DISPLAY_VERSION="$TAG_VERSION"
           fi
 
           echo "CMake version: $NEW_VERSION"
@@ -151,6 +178,8 @@ jobs:
           echo "build_info=$BUILD_INFO" >> $GITHUB_OUTPUT
           echo "is_beta=$IS_BETA" >> $GITHUB_OUTPUT
           echo "is_new_version=$IS_NEW_VERSION" >> $GITHUB_OUTPUT
+          echo "display_version=$DISPLAY_VERSION" >> $GITHUB_OUTPUT
+          echo "changelog_from=$CHANGELOG_FROM" >> $GITHUB_OUTPUT
 
   check_messages:
     runs-on: ubuntu-latest
@@ -195,7 +224,7 @@ jobs:
       matrix:
         preset: [vs2022-windows, vs2022-windows-avx, vs2022-windows-avx2, vs2022-windows-avx512]
     steps:
-      - run: mkdir -p out/SKSE/Plugins && echo "stub ${{ needs.prepare.outputs.build_info }}" > out/SKSE/Plugins/hdtSMP64.dll
+      - run: mkdir -p out/SKSE/Plugins && echo "stub ${{ needs.prepare.outputs.new_version }} ${{ needs.prepare.outputs.build_info }}" > out/SKSE/Plugins/hdtSMP64.dll
       - uses: actions/upload-artifact@v4
         with:
           name: raw-${{ matrix.preset }}
@@ -213,7 +242,7 @@ jobs:
 
       - name: Update FOMOD version
         run: |
-          sed -i "s|<Version>.*</Version>|<Version>${{ needs.prepare.outputs.tag_version }}</Version>|g" "fomod tree/fomod/info.xml"
+          sed -i "s|<Version>.*</Version>|<Version>${{ needs.prepare.outputs.display_version }}</Version>|g" "fomod tree/fomod/info.xml"
 
       - name: Download Artifacts
         uses: actions/download-artifact@v4
@@ -309,6 +338,47 @@ jobs:
       contents: write
 
     steps:
+      - name: Checkout the history for the changelog
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Write the release notes
+        shell: bash
+        env:
+          TAG_VERSION: ${{ needs.prepare.outputs.tag_version }}
+          NEW_VERSION: ${{ needs.prepare.outputs.new_version }}
+          IS_BETA: ${{ needs.prepare.outputs.is_beta }}
+          CHANGELOG_FROM: ${{ needs.prepare.outputs.changelog_from }}
+          HEAD_TIMESTAMP: ${{ github.event.head_commit.timestamp }}
+        run: |
+          {
+            echo "## Release v${TAG_VERSION}"
+            echo "Build Date: ${HEAD_TIMESTAMP:-$(date -u +%Y-%m-%dT%H:%M:%SZ)}"
+            echo "Commit: ${GITHUB_SHA}"
+            if [ "$IS_BETA" == "true" ]; then
+              RANGE="HEAD"
+              if [ -n "$CHANGELOG_FROM" ]; then
+                RANGE="${CHANGELOG_FROM}..HEAD"
+              fi
+              CHANGES=$(git log --no-merges --format='- %s' "$RANGE" | grep -vE '^- (docs|style|test|ci|chore|build)(\(|:)' || true)
+              BREAKING=$(grep -E '^- [a-z]+(\([^)]*\))?!:' <<< "$CHANGES" || true)
+              echo
+              echo "Beta of the upcoming v${NEW_VERSION}. Betas can change or break behaviour from one build to the next."
+              if [ -n "$BREAKING" ]; then
+                echo
+                echo "### Breaking changes"
+                echo "$BREAKING"
+              fi
+              echo
+              echo "### Changes since ${CHANGELOG_FROM:-the first commit}"
+              echo "${CHANGES:-- Maintenance only}"
+            else
+              echo "Automated Semantic Build."
+            fi
+          } > release-notes.md
+          cat release-notes.md
+
       - name: Download the packaged zip
         uses: actions/download-artifact@v4
         with:
@@ -322,11 +392,7 @@ jobs:
           # Without this, the tag lands on the default branch (dev) instead of the commit that was built.
           target_commitish: ${{ github.sha }}
           name: FSMP v${{ needs.prepare.outputs.tag_version }}
-          body: |
-            ## Release v${{ needs.prepare.outputs.tag_version }}
-            Build Date: ${{ github.event.head_commit.timestamp }}
-            Commit: ${{ github.sha }}
-            Automated Semantic Build.
+          body_path: release-notes.md
           files: "FSMP-${{ needs.prepare.outputs.tag_version }}.zip"
           # prerelease is true for all branches except master
           prerelease: ${{ github.ref_name != 'master' }}
@@ -349,3 +415,46 @@ jobs:
 
       - name: Upload to Nexus Mods
         run: echo "STUB nexus upload FSMP-${{ needs.prepare.outputs.tag_version }}.zip version ${{ needs.prepare.outputs.new_version }}"
+
+  nexus_beta_channel:
+    needs: [prepare, package, release]
+    # The beta channel file gets every beta and every stable release, so beta testers always move to the newest build.
+    if: |
+      needs.prepare.outputs.is_beta == 'true' ||
+      (github.event_name == 'push' &&
+       github.ref_name == 'master' &&
+       needs.prepare.outputs.is_new_version == 'true')
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check the beta channel is set up
+        id: channel
+        env:
+          BETA_FILE_GROUP_ID: ${{ secrets.NEXUSMODS_BETA_FILE_GROUP_ID }}
+        run: |
+          if [ -z "$BETA_FILE_GROUP_ID" ]; then
+            echo "::notice::NEXUSMODS_BETA_FILE_GROUP_ID is not set, so nothing was uploaded to the Nexus beta channel. Upload one beta to Nexus by hand as an Optional file, then save its file group ID (Files tab, API Info) in that secret."
+            echo "ready=false" >> "$GITHUB_OUTPUT"
+          else
+            echo "ready=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Download the packaged zip
+        if: steps.channel.outputs.ready == 'true'
+        uses: actions/download-artifact@v4
+        with:
+          name: FSMP-${{ needs.prepare.outputs.tag_version }}
+
+      - name: Upload to the Nexus Mods beta channel
+        if: steps.channel.outputs.ready == 'true'
+        uses: Nexus-Mods/upload-action@0bf670d75d46988c176c9bfacc94ca0144e0fe3f
+        with:
+          api_key: ${{ secrets.NEXUSMODS_API_KEY }}
+          file_group_id: ${{ secrets.NEXUSMODS_BETA_FILE_GROUP_ID }}
+          filename: FSMP-${{ needs.prepare.outputs.tag_version }}.zip
+          version: ${{ needs.prepare.outputs.display_version }}
+          display_name: FSMP beta channel
+          description: "Newest FSMP build, betas included. Changes: https://github.com/${{ github.repository }}/releases/tag/v${{ needs.prepare.outputs.tag_version }}"
+          file_category: optional
+          archive_existing_file: true
+          primary_mod_manager_download: false
