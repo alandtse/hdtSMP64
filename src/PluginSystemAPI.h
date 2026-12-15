@@ -79,7 +79,10 @@ namespace hdt
 		// hdtSMP64's own behaviour for an XML spring.
 		Default,
 		// The spring drives its bones back into [min, max].
-		Corrective
+		Corrective,
+		// After each step the bones are moved back inside the maximum distance, whatever the solver left, and the speed
+		// that would pull them apart again is removed. Use it for a length that must not stretch, such as fabric.
+		Hard
 	};
 
 	struct SpringInfo

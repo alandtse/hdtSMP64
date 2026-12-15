@@ -1419,9 +1419,11 @@ namespace hdt
 					dest.damping = std::max(m_reader->readFloat(), 0.0f);
 				else if (name == "equilibrium")
 					dest.equilibriumFactor = btClamped(m_reader->readFloat(), 0.0f, 1.0f);
-				else if (name == "limit-mode")
-					dest.correctiveLimit = m_reader->readText() == "corrective";
-				else if (name == "solver-iterations")
+				else if (name == "limit-mode") {
+					const auto mode = m_reader->readText();
+					dest.correctiveLimit = mode == "corrective";
+					dest.hardLimit = mode == "hard";
+				} else if (name == "solver-iterations")
 					dest.solverIterations = std::max(m_reader->readInt(), 0);
 				else {
 					logger::warn("unknown element - {}", name.c_str());
@@ -1512,6 +1514,7 @@ namespace hdt
 		constraint->m_damping = cinfo.damping;
 		constraint->m_equilibriumPoint = constraint->m_minDistance * cinfo.equilibriumFactor + constraint->m_maxDistance * (1 - cinfo.equilibriumFactor);
 		constraint->m_correctiveLimit = cinfo.correctiveLimit;
+		constraint->m_hardLimit = cinfo.hardLimit;
 		if (cinfo.solverIterations > 0) {
 			constraint->setOverrideNumSolverIterations(cinfo.solverIterations);
 		}

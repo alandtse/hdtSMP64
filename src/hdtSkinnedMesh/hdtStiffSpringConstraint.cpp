@@ -37,6 +37,49 @@ namespace hdt
 		m_scaleB = newScaleB;
 	}
 
+	bool StiffSpringConstraint::projectMaxLength(float maxLength)
+	{
+		auto& a = getRigidBodyA();
+		auto& b = getRigidBodyB();
+		// A pinned bone takes no share of the correction, so its mass must not dilute the other bone's.
+		const float inverseMassA = a.isStaticOrKinematicObject() ? 0.0f : a.getInvMass();
+		const float inverseMassB = b.isStaticOrKinematicObject() ? 0.0f : b.getInvMass();
+		const float inverseMassSum = inverseMassA + inverseMassB;
+		if (inverseMassSum <= 0.0f || maxLength <= 0.0f) {
+			return false;
+		}
+		const btVector3 delta = b.getWorldTransform().getOrigin() - a.getWorldTransform().getOrigin();
+		const float length2 = delta.length2();
+		if (length2 <= maxLength * maxLength || length2 < 1e-8f) {
+			return false;
+		}
+		btTransform transformA = a.getWorldTransform();
+		btTransform transformB = b.getWorldTransform();
+		const float length = std::sqrt(length2);
+		const btVector3 direction = delta / length;
+		const btVector3 correction = direction * (length - maxLength);
+		const float shareA = inverseMassA / inverseMassSum;
+		const float shareB = inverseMassB / inverseMassSum;
+		btVector3 velocityA = a.getLinearVelocity();
+		btVector3 velocityB = b.getLinearVelocity();
+		const float separating = (velocityB - velocityA).dot(direction);
+		const btVector3 removed = separating > 0.0f ? direction * separating : btVector3(0, 0, 0);
+
+		const auto move = [](btRigidBody& body, btTransform& transform, const btVector3& offset, const btVector3& velocity) {
+			if (body.isStaticOrKinematicObject()) {
+				return;
+			}
+			transform.setOrigin(transform.getOrigin() + offset);
+			body.setWorldTransform(transform);
+			body.setInterpolationWorldTransform(transform);
+			body.setLinearVelocity(velocity);
+			body.setInterpolationLinearVelocity(velocity);
+		};
+		move(a, transformA, correction * shareA, velocityA + removed * shareA);
+		move(b, transformB, -correction * shareB, velocityB - removed * shareB);
+		return true;
+	}
+
 	void StiffSpringConstraint::getInfo1(btConstraintInfo1* info)
 	{
 		auto a = m_boneA->m_rigToLocal * m_rbA.getWorldTransform();

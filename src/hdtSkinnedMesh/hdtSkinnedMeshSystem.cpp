@@ -4,6 +4,7 @@
 #include "hdtBoneScaleConstraint.h"
 #include "hdtSkinnedMeshBody.h"
 #include "hdtSkinnedMeshShape.h"
+#include "hdtStiffSpringConstraint.h"
 
 namespace hdt
 {
@@ -37,6 +38,42 @@ namespace hdt
 			}
 
 			m_bones[i]->writeTransform();
+		}
+	}
+
+	void SkinnedMeshSystem::projectHardLimits()
+	{
+		constexpr int kPasses = 6;
+		constexpr float kSlack = 1.015f;
+
+		if (m_hardLimitsDirty) {
+			m_hardLimitsDirty = false;
+			m_hardSprings.clear();
+			const auto add = [this](BoneScaleConstraint* c) {
+				if (auto* spring = dynamic_cast<StiffSpringConstraint*>(c); spring && spring->m_hardLimit) {
+					m_hardSprings.push_back(spring);
+				}
+			};
+			for (auto& c : m_constraints) {
+				add(c.get());
+			}
+			for (auto& group : m_constraintGroups) {
+				for (auto& c : group->m_constraints) {
+					add(c.get());
+				}
+			}
+		}
+		for (int pass = 0; pass < kPasses; ++pass) {
+			bool moved = false;
+			for (size_t i = 0; i < m_hardSprings.size(); ++i) {
+				auto* spring = m_hardSprings[pass % 2 ? m_hardSprings.size() - 1 - i : i];
+				if (spring->isEnabled()) {
+					moved |= spring->projectMaxLength(spring->m_maxDistance * kSlack);
+				}
+			}
+			if (!moved) {
+				break;
+			}
 		}
 	}
 

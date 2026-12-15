@@ -316,6 +316,8 @@ namespace hdt
 		constexpr auto minPossiblePeriod = 1.0f / 300.0f;
 		if (remainingTimeStep > minPossiblePeriod)
 			stepAndTrace(remainingTimeStep);
+		for (auto& system : m_systems)
+			system->projectHardLimits();
 		clearForces();
 
 		_bodies.clear();
