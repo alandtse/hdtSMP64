@@ -14,8 +14,20 @@ namespace hdt
 	enum class MeshKind : std::uint8_t
 	{
 		Armor,
-		HeadPart
+		HeadPart,
+		// A world prop (for example a banner) a plugin created through PluginInterface::createSystem with
+		// SystemOptions::offerToOwners. getActor is null; getSkeleton and getModel are the prop's root.
+		Prop
 	};
+
+	// @brief The bit of a MeshKind in the mask of PluginInterface::setMeshOwnerKinds.
+	constexpr std::uint32_t meshKindBit(MeshKind kind)
+	{
+		return 1u << static_cast<std::uint32_t>(kind);
+	}
+
+	// @brief What an owner is offered until it calls setMeshOwnerKinds.
+	constexpr std::uint32_t kDefaultMeshKinds = meshKindBit(MeshKind::Armor) | meshKindBit(MeshKind::HeadPart);
 
 	// @brief The mesh hdtSMP64 is about to simulate, passed to IMeshOwner::claim. The context and every pointer
 	// obtained from it are valid only during that call: copy strings and take your own reference to nodes.

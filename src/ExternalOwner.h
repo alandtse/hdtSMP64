@@ -43,6 +43,8 @@ namespace hdt
 
 		void addOwner(IMeshOwner* owner, const MeshOwnerInfo& info = {});
 
+		void setOwnerKinds(IMeshOwner* owner, std::uint32_t kinds);
+
 		std::vector<std::uint32_t> removeOwner(IMeshOwner* owner);
 
 		std::shared_ptr<ExternalClaim> tryClaim(const IMeshClaimContext& context, std::uint32_t actorFormId = 0);

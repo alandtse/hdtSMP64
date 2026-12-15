@@ -34,6 +34,8 @@ namespace hdt
 		SkinnedMeshWorld* m_world = nullptr;
 
 		bool block_resetting = false;
+		const std::vector<RE::BSTSmartPointer<BoneScaleConstraint>>& getConstraints() const { return m_constraints; }
+		const std::vector<RE::BSTSmartPointer<ConstraintGroup>>& getConstraintGroups() const { return m_constraintGroups; }
 		std::vector<RE::BSTSmartPointer<SkinnedMeshBone>>& getBones() { return m_bones; };
 
 	protected:

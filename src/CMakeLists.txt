@@ -69,6 +69,8 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/Profiling.h"
 	"${SOURCE_DIR}/PluginInterfaceImpl.cpp"
 	"${SOURCE_DIR}/PluginInterfaceImpl.h"
+	"${SOURCE_DIR}/PluginSystem.cpp"
+	"${SOURCE_DIR}/PluginSystem.h"
 	"${SOURCE_DIR}/ExternalOwner.cpp"
 	"${SOURCE_DIR}/ExternalOwner.h"
 	"${SOURCE_DIR}/DynamicHDT.cpp"

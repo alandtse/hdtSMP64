@@ -15,6 +15,7 @@ namespace hdt
 		IMeshOwner* owner = nullptr;
 		std::string name;
 		std::int32_t priority = 0;
+		std::atomic<std::uint32_t> kinds{ kDefaultMeshKinds };
 		bool removed = false;
 		std::vector<Live> live;
 	};
@@ -69,6 +70,15 @@ namespace hdt
 		m_owners.insert(position, std::move(state));
 	}
 
+	void ExternalOwnerRegistry::setOwnerKinds(IMeshOwner* owner, std::uint32_t kinds)
+	{
+		std::lock_guard<std::mutex> lock(m_mutex);
+		const auto found = std::find_if(m_owners.begin(), m_owners.end(), [owner](const auto& e) { return e->owner == owner; });
+		if (found != m_owners.end()) {
+			(*found)->kinds.store(kinds);
+		}
+	}
+
 	std::vector<std::uint32_t> ExternalOwnerRegistry::removeOwner(IMeshOwner* owner)
 	{
 		std::lock_guard<std::mutex> callbackLock(m_callbackMutex);
@@ -104,7 +114,7 @@ namespace hdt
 		for (const auto& state : owners) {
 			std::lock_guard<std::mutex> callbackLock(m_callbackMutex);
 
-			if (state->removed) {
+			if (state->removed || !(state->kinds.load() & meshKindBit(context.getKind()))) {
 				continue;
 			}
 

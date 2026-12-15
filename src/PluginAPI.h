@@ -1,6 +1,7 @@
 #pragma once
 
 #include "PluginOwnerAPI.h"
+#include "PluginSystemAPI.h"
 
 /*Plugins should register for messages from hdtSMP64 via SKSE during SKSE's PostLoad event.
 * When ready, hdtSMP64 will send a message of type MSG_STARTUP containing a PluginInterface* as data.
@@ -65,7 +66,17 @@ namespace hdt
 	{
 	};
 
+	// Sent on the main thread under hdtSMP64's simulation lock, after the simulation has been joined and before
+	// hdtSMP64 writes its bone transforms to the scene nodes. It fires only in frames where hdtSMP64 writes new
+	// transforms; PluginFrameEvent of the same frame always comes first. This is where a plugin may change its systems
+	// (pinBone, setBodyState, applyCentralImpulse and the other mutating IPluginSystem calls) and have the result reach
+	// this frame's nodes. PluginFrameSyncEvent follows it after the write.
+	struct PluginBeforeWriteEvent
+	{
+	};
+
 	using IFrameListener = RE::BSTEventSink<PluginFrameEvent>;
+	using IBeforeWriteListener = RE::BSTEventSink<PluginBeforeWriteEvent>;
 	using IFrameSyncListener = RE::BSTEventSink<PluginFrameSyncEvent>;
 	using IShutdownListener = RE::BSTEventSink<PluginShutdownEvent>;
 
@@ -91,7 +102,7 @@ namespace hdt
 		};
 
 	public:
-		constexpr static Version INTERFACE_VERSION{ 2, 2, 0 };
+		constexpr static Version INTERFACE_VERSION{ 2, 3, 0 };
 		constexpr static Version BULLET_VERSION{ 3, 24, 0 };
 
 	public:
@@ -142,5 +153,29 @@ namespace hdt
 		// @brief Whether the player's body is declared camera-driven. A mesh owner simulating the player's meshes reads
 		// this to apply the same body-local treatment. Any thread.
 		virtual bool isPlayerBodyCameraDriven() const = 0;
+
+		// ---- 2.3.0 ----
+
+		// @brief True while a loading screen suspends hdtSMP64's simulation.
+		virtual bool isLoading() const = 0;
+
+		// @brief Sets which mesh kinds hdtSMP64 offers this owner, as a mask of meshKindBit values. The default is armor
+		// and head parts; an owner receives MeshKind::Prop only after opting in here. Takes effect for meshes offered after
+		// the call; use IPluginSystem::reoffer for a prop that already exists. Call it after addMeshOwner: for an owner that
+		// is not registered it does nothing.
+		virtual void setMeshOwnerKinds(IMeshOwner*, std::uint32_t kinds) = 0;
+
+		// @brief Registers a listener for PluginBeforeWriteEvent. Same contract as addFrameListener.
+		virtual void addBeforeWriteListener(IBeforeWriteListener*) = 0;
+		virtual void removeBeforeWriteListener(IBeforeWriteListener*) = 0;
+
+		// @brief Builds a physics system for a prop's node tree and adds it to the world. Main thread, from a
+		// PluginFrameEvent listener. Returns null on failure. The caller owns the handle until IPluginSystem::destroy.
+		virtual IPluginSystem* createSystem(RE::NiNode* root, const SystemOptions& options) = 0;
+
+		// @brief Revision of the XML features this build understands: 1 adds <limit-mode> and <solver-iterations> on a
+		// stiffspring-constraint; 2 adds <angular-factor> and <wind-twist> on a bone. An older build skips unknown XML tags with a warning, so a plugin whose assets need a
+		// tag compares this with the revision it requires and refuses to start, instead of running with the tag ignored.
+		virtual std::uint32_t getXmlSchemaVersion() const = 0;
 	};
 }

@@ -99,6 +99,9 @@ namespace hdt
 		} else {
 			btScalar k = info->fps * info->erp;
 			info->m_constraintError[0] = k * currentLimitError;
+			if (m_correctiveLimit) {
+				info->m_constraintError[0] = -info->m_constraintError[0];
+			}
 			if (m_minDistance == m_maxDistance) {
 				// limited low and high simultaneously
 				info->m_lowerLimit[0] = -SIMD_INFINITY;

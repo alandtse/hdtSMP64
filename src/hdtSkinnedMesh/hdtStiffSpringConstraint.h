@@ -22,6 +22,7 @@ namespace hdt
 		float m_stiffness;
 		float m_damping;
 		float m_equilibriumPoint;
+		bool m_correctiveLimit = false;
 
 		/// The previous step's distance from equilibrium, which the next step's spring and damping forces use.
 		float oldDiff() const { return m_oldDiff; }
