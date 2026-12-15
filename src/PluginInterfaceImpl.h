@@ -42,7 +42,7 @@ namespace hdt
 		virtual void setPlayerBodyCameraDriven(bool active) override;
 		virtual bool isPlayerBodyCameraDriven() const override;
 
-		virtual std::uint32_t getXmlSchemaVersion() const override { return 3; }
+		virtual std::uint32_t getXmlSchemaVersion() const override { return 4; }
 		virtual bool isLoading() const override;
 		virtual void addBeforeWriteListener(IBeforeWriteListener* l) override;
 		virtual void removeBeforeWriteListener(IBeforeWriteListener* l) override;

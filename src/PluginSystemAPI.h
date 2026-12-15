@@ -119,7 +119,7 @@ namespace hdt
 	//
 	// Where each call may be made:
 	// - Mutating calls (pinBone, unpinBone, setBodyState, setMassScale, applyCentralImpulse, applyForceField, setAngularFactor,
-	//   setWindFactor, setSpringOptions): from a PluginBeforeWriteEvent listener, where the change reaches this frame's nodes, or from
+	//   setWindFactor, setSpringOptions, setWorldContactEnabled): from a PluginBeforeWriteEvent listener, where the change reaches this frame's nodes, or from
 	//   PluginShutdownEvent. Not from PreStepEvent or PostStepEvent, which run on the simulation thread.
 	// - applyCentralForce: from a PreStepEvent listener (it accumulates until the end of that step) or
 	//   PluginBeforeWriteEvent.
@@ -217,6 +217,10 @@ namespace hdt
 		virtual bool getSpring(std::uint32_t index, SpringInfo& out) const = 0;
 		// @brief Replaces the spring's options.
 		virtual void setSpringOptions(std::uint32_t index, const SpringOptions& options) = 0;
+
+		// @brief Switches the bone's <world-contact> on or off; it is on unless the XML gave the bone none. Use it to
+		// stop a bone that is cut away from keeping a wall out. Same context as pinBone.
+		virtual void setWorldContactEnabled(std::uint32_t index, bool enabled) = 0;
 
 	protected:
 		~IPluginSystem() = default;

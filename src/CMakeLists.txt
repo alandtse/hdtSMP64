@@ -88,6 +88,8 @@ set(SOURCE_FILES
 	"${SOURCE_DIR}/hdtSkyrimBody.cpp"
 	"${SOURCE_DIR}/hdtSkyrimBody.h"
 	"${SOURCE_DIR}/hdtSkyrimBone.cpp"
+	"${SOURCE_DIR}/hdtWorldContact.cpp"
+	"${SOURCE_DIR}/hdtWorldContact.h"
 	"${SOURCE_DIR}/hdtSkyrimBone.h"
 	"${SOURCE_DIR}/hdtConvertNi.cpp"
 	"${SOURCE_DIR}/hdtConvertNi.h"

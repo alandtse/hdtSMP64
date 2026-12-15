@@ -38,13 +38,31 @@ namespace hdt
 		const std::vector<RE::BSTSmartPointer<ConstraintGroup>>& getConstraintGroups() const { return m_constraintGroups; }
 		std::vector<RE::BSTSmartPointer<SkinnedMeshBone>>& getBones() { return m_bones; };
 
-		// Call after changing which springs have m_hardLimit.
+		// Call after changing which springs have m_hardLimit or which bones have a world contact.
 		void markHardLimitsDirty() { m_hardLimitsDirty = true; }
+		void projectWorldContacts(const btVector3& frameOffset);
+		const std::vector<SkinnedMeshBone*>& worldContactBones();
+		struct ContactSegment
+		{
+			SkinnedMeshBone* boneA = nullptr;
+			SkinnedMeshBone* boneB = nullptr;
+			SkinnedMeshBone::WorldPlane plane;
+			float t = 0.5f;
+			float sinceCast = 0.0f;
+			btVector3 previousA{ 0, 0, 0 };
+			btVector3 previousB{ 0, 0, 0 };
+			bool seen = false;
+		};
+		std::vector<ContactSegment>& worldContactSegments();
 		void projectHardLimits();
 
 	protected:
 		bool m_hardLimitsDirty = true;
 		std::vector<class StiffSpringConstraint*> m_hardSprings;
+		std::vector<SkinnedMeshBone*> m_contactBones;
+		bool m_contactBonesDirty = true;
+		std::vector<ContactSegment> m_contactSegments;
+		bool m_contactSegmentsDirty = true;
 		std::vector<RE::BSTSmartPointer<SkinnedMeshBone>> m_bones;
 		std::vector<RE::BSTSmartPointer<SkinnedMeshBody>> m_meshes;
 		std::vector<RE::BSTSmartPointer<BoneScaleConstraint>> m_constraints;

@@ -312,6 +312,16 @@ namespace hdt
 		}
 	}
 
+	void PluginSystem::setWorldContactEnabled(std::uint32_t index, bool enabled)
+	{
+		if (auto* b = bone(index)) {
+			b->m_worldContactEnabled = enabled;
+			if (!enabled) {
+				b->clearWorldPlanes();
+			}
+		}
+	}
+
 	void PluginSystem::applyForceField(const ForceField& field)
 	{
 		if (field.size < sizeof(ForceField) || !m_system || !(field.radius > 0.0f) || !std::isfinite(field.radius) ||

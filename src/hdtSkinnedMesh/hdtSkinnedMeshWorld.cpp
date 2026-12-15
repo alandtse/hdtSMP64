@@ -318,6 +318,8 @@ namespace hdt
 			stepAndTrace(remainingTimeStep);
 		for (auto& system : m_systems)
 			system->projectHardLimits();
+		for (auto& system : m_systems)
+			system->projectWorldContacts(m_traceFrameOffset);
 		clearForces();
 
 		_bodies.clear();
