@@ -3,6 +3,7 @@
 #include "ExternalOwner.h"
 #include "PluginSystem.h"
 #include "dhdtPapyrusFunctions.h"
+#include "hdtCapsuleCollider.h"
 #include "hdtDefaultBBP.h"
 #include "hdtSkyrimPhysicsWorld.h"
 
@@ -191,6 +192,21 @@ hdt::IPluginSystem* hdt::PluginInterfaceImpl::createSystem(RE::NiNode* root, con
 	return system;
 }
 
+std::uint32_t hdt::PluginInterfaceImpl::addCapsuleCollider(const CapsuleColliderDesc& desc)
+{
+	return CapsuleColliders::instance().add(desc);
+}
+
+void hdt::PluginInterfaceImpl::setCapsuleCollider(std::uint32_t handle, const Vec3& a, const Vec3& b, float radius)
+{
+	CapsuleColliders::instance().set(handle, a, b, radius);
+}
+
+void hdt::PluginInterfaceImpl::removeCapsuleCollider(std::uint32_t handle)
+{
+	CapsuleColliders::instance().remove(handle);
+}
+
 void hdt::PluginInterfaceImpl::forgetPluginSystem(IPluginSystem* system)
 {
 	std::lock_guard l(m_systemsMutex);
@@ -207,4 +223,5 @@ void hdt::PluginInterfaceImpl::destroyPluginSystems()
 	for (auto* system : left) {
 		system->destroy();
 	}
+	CapsuleColliders::instance().clear();
 }

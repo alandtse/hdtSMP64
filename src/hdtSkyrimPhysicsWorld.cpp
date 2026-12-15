@@ -2,6 +2,7 @@
 #include "PluginInterfaceImpl.h"
 #include "Profiling.h"
 #include "WeatherManager.h"
+#include "hdtCapsuleCollider.h"
 #include "hdtPhysicsProfiler.h"
 #include "hdtWorldContact.h"
 
@@ -125,9 +126,6 @@ namespace hdt
 				// For example, if min-fps = 60 and maxSubsteps = 4, we guarantee no jitter for 15+ fps,
 				// at the cost of additional simulations.
 				const auto remainingTimeStep = std::min(m_accumulatedInterval, tick * m_maxSubSteps);
-
-				WorldContactSampler::update(m_accumulatedInterval, m_systems);
-				CapsuleColliders::instance().update(m_accumulatedInterval);
 
 				readTransform(remainingTimeStep);
 
@@ -335,7 +333,6 @@ namespace hdt
 		std::lock_guard<decltype(m_lock)> l(m_lock);
 		for (auto& i : m_systems)
 			i->readTransform(i->prepareForRead(RESET_PHYSICS));
-		WorldContactSampler::reset(m_systems);
 	}
 
 	RE::BSEventNotifyControl SkyrimPhysicsWorld::ProcessEvent(const Events::FrameEvent* e, RE::BSTEventSource<Events::FrameEvent>*)
@@ -368,6 +365,8 @@ namespace hdt
 		float steppedInterval = 0.0f;
 
 		if (interval > FLT_EPSILON && !m_suspended && !m_systems.empty()) {
+			WorldContactSampler::update(interval, m_systems);
+			CapsuleColliders::instance().update(interval);
 			doUpdate(interval);
 			steppedInterval = interval;
 		} else if (m_suspended && !m_loading) {

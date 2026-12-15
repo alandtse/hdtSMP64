@@ -1,6 +1,7 @@
 #include "hdtSkinnedMeshWorld.h"
 #include "Profiling.h"
 #include "hdtBoneScaleConstraint.h"
+#include "hdtCapsuleCollider.h"
 #include "hdtDispatcher.h"
 #include "hdtSkinnedMeshAlgorithm.h"
 #include "hdtSkinnedMeshShape.h"
@@ -316,6 +317,10 @@ namespace hdt
 		constexpr auto minPossiblePeriod = 1.0f / 300.0f;
 		if (remainingTimeStep > minPossiblePeriod)
 			stepAndTrace(remainingTimeStep);
+		// Order matters: the world has the last word, so a capsule or a spring cannot leave a bone behind a wall.
+		for (auto& system : m_systems)
+			if (system->m_capsuleCollisions)
+				CapsuleColliders::instance().project(*system, m_traceFrameOffset);
 		for (auto& system : m_systems)
 			system->projectHardLimits();
 		for (auto& system : m_systems)

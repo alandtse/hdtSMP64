@@ -105,6 +105,7 @@ namespace hdt
 				addSpring(c.get());
 			}
 		}
+		m_system->m_capsuleCollisions = true;
 		m_pinned.assign(m_system->getBones().size(), 0);
 		m_massScale.assign(m_system->getBones().size(), 1.0f);
 		setSimulated(true);

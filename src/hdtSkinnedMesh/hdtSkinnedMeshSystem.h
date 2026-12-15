@@ -41,6 +41,7 @@ namespace hdt
 		// Call after changing which springs have m_hardLimit or which bones have a world contact.
 		void markHardLimitsDirty() { m_hardLimitsDirty = true; }
 		void projectWorldContacts(const btVector3& frameOffset);
+		bool m_capsuleCollisions = false;
 		const std::vector<SkinnedMeshBone*>& worldContactBones();
 		struct ContactSegment
 		{
@@ -55,10 +56,13 @@ namespace hdt
 		};
 		std::vector<ContactSegment>& worldContactSegments();
 		void projectHardLimits();
+		const std::vector<class StiffSpringConstraint*>& springs();
 
 	protected:
+		void rebuildSpringLists();
 		bool m_hardLimitsDirty = true;
 		std::vector<class StiffSpringConstraint*> m_hardSprings;
+		std::vector<class StiffSpringConstraint*> m_springs;
 		std::vector<SkinnedMeshBone*> m_contactBones;
 		bool m_contactBonesDirty = true;
 		std::vector<ContactSegment> m_contactSegments;
