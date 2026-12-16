@@ -1,6 +1,7 @@
 #include "PluginInterfaceImpl.h"
 #include "ActorManager.h"
 #include "ExternalOwner.h"
+#include "PluginGrip.h"
 #include "PluginSystem.h"
 #include "dhdtPapyrusFunctions.h"
 #include "hdtCapsuleCollider.h"
@@ -205,6 +206,11 @@ void hdt::PluginInterfaceImpl::setCapsuleCollider(std::uint32_t handle, const Ve
 void hdt::PluginInterfaceImpl::removeCapsuleCollider(std::uint32_t handle)
 {
 	CapsuleColliders::instance().remove(handle);
+}
+
+hdt::IGripService* hdt::PluginInterfaceImpl::getGripService()
+{
+	return &GripService::instance();
 }
 
 void hdt::PluginInterfaceImpl::forgetPluginSystem(IPluginSystem* system)

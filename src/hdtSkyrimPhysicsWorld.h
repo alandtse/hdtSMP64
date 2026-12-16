@@ -59,6 +59,8 @@ namespace hdt
 		// Bullet is VERY sensitive to changes during simulation!
 		std::unique_lock<std::mutex> lockSimulation();
 
+		const std::vector<RE::BSTSmartPointer<SkinnedMeshSystem>>& systems() const { return m_systems; }
+
 		btVector3 applyTranslationOffset();
 		void restoreTranslationOffset(const btVector3&);
 

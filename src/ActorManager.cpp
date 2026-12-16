@@ -781,7 +781,11 @@ namespace hdt
 			}
 		}
 
-		return SkyrimSystemCreator().createOrUpdateSystem(skeleton, model, &physicsFile, std::move(renameMap), oldSystem);
+		auto system = SkyrimSystemCreator().createOrUpdateSystem(skeleton, model, &physicsFile, std::move(renameMap), oldSystem);
+		if (system && kind != MeshKind::Prop) {
+			system->m_gripKind = kind;
+		}
+		return system;
 	}
 
 	std::vector<ActorManager::Skeleton>& ActorManager::getSkeletons()

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PluginGripAPI.h"
 #include "PluginOwnerAPI.h"
 #include "PluginSystemAPI.h"
 
@@ -205,5 +206,8 @@ namespace hdt
 		virtual void setCapsuleCollider(std::uint32_t handle, const Vec3& a, const Vec3& b, float radius) = 0;
 		// @brief Removes the capsule and releases its node. An unknown handle does nothing. Capsules left at shutdown are removed by hdtSMP64.
 		virtual void removeCapsuleCollider(std::uint32_t handle) = 0;
+
+		// @brief The service a grip layer uses to find and hold strands of actor hair and armor. Valid until shutdown.
+		virtual IGripService* getGripService() = 0;
 	};
 }
