@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstring>
 #include <unordered_map>
+#include <unordered_set>
 
 namespace hdt
 {
@@ -116,6 +117,9 @@ namespace hdt
 	void PluginSystem::teardown()
 	{
 		setSimulated(false);
+		restoreSeparation();
+		m_separationDirty = false;
+		m_separationState = MeshSeparationState::None;
 		if (m_claim) {
 			m_claim->release();
 			m_claim.reset();
@@ -500,11 +504,128 @@ namespace hdt
 		}
 		m_springs[index]->m_broken = true;
 		m_system->markHardLimitsDirty();
+		if (m_separationOptions.enabled) {
+			m_separationDirty = true;
+			m_separationState = MeshSeparationState::Pending;
+		}
 	}
 
 	bool PluginSystem::isSpringBroken(std::uint32_t index) const
 	{
 		return index < m_springs.size() && m_springs[index]->m_broken;
+	}
+
+	void PluginSystem::setMeshSeparation(const MeshSeparationOptions& options)
+	{
+		if (options.size < sizeof(options.size)) {
+			return;
+		}
+		MeshSeparationOptions accepted;
+		std::memcpy(&accepted, &options, std::min<std::size_t>(options.size, sizeof(MeshSeparationOptions)));
+		accepted.size = sizeof(MeshSeparationOptions);
+		accepted.threshold = std::clamp(accepted.threshold, 0.0f, 1.0f);
+		accepted.noise = std::clamp(accepted.noise, 0.0f, 1.0f);
+		m_separationOptions = accepted;
+		if (m_separationOptions.enabled) {
+			m_separationDirty = true;
+			m_separationState = MeshSeparationState::Pending;
+			return;
+		}
+		if (!m_separated.empty()) {
+			restoreSeparation();
+		}
+		m_separationDirty = false;
+		m_separationState = MeshSeparationState::None;
+	}
+
+	void PluginSystem::restoreSeparation()
+	{
+		std::vector<RE::NiPointer<RE::NiSkinPartition>> retired;
+		for (auto& record : m_separated) {
+			meshsep::restoreShape(record, retired);
+		}
+		m_separated.clear();
+		retire(retired);
+	}
+
+	void PluginSystem::retire(std::vector<RE::NiPointer<RE::NiSkinPartition>>& partitions)
+	{
+		for (auto& partition : partitions) {
+			m_retired.push_back({ std::move(partition), 4 });
+		}
+	}
+
+	void PluginSystem::updateSeparation()
+	{
+		for (auto it = m_retired.begin(); it != m_retired.end();) {
+			if (--it->framesRemaining <= 0) {
+				it = m_retired.erase(it);
+			} else {
+				++it;
+			}
+		}
+		if (!m_separationDirty) {
+			return;
+		}
+		m_separationDirty = false;
+		if (!m_separationOptions.enabled) {
+			m_separationState = MeshSeparationState::None;
+			return;
+		}
+		if (!m_system || isOwned()) {
+			m_separationState = MeshSeparationState::Failed;
+			return;
+		}
+		meshsep::Options options;
+		options.threshold = m_separationOptions.threshold;
+		options.noise = m_separationOptions.noise;
+		options.seed = m_separationOptions.seed;
+		options.smoothing = m_separationOptions.smoothing;
+		options.splitWeights = m_separationOptions.splitWeights;
+		const auto results = analyzeSeparation(options);
+		if (results.empty()) {
+			m_separationState = MeshSeparationState::Failed;
+			return;
+		}
+		bool applied = false;
+		bool failed = false;
+		std::vector<RE::NiPointer<RE::NiSkinPartition>> retired;
+		for (const auto& result : results) {
+			if (!result.swappable) {
+				continue;
+			}
+			if (!result.shape) {
+				failed = true;
+				continue;
+			}
+			meshsep::AppliedShape* record = nullptr;
+			for (auto& existing : m_separated) {
+				if (existing.shape.get() == result.shape) {
+					record = &existing;
+					break;
+				}
+			}
+			if (record) {
+				if (meshsep::applyToShape(*result.shape, result, *record, retired)) {
+					applied = true;
+				} else {
+					failed = true;
+				}
+			} else {
+				meshsep::AppliedShape created;
+				if (meshsep::applyToShape(*result.shape, result, created, retired)) {
+					m_separated.push_back(std::move(created));
+					applied = true;
+				} else {
+					failed = true;
+				}
+			}
+		}
+		retire(retired);
+		if (failed) {
+			logger::warn("Mesh separation failed for one or more shapes");
+		}
+		m_separationState = failed || !applied ? MeshSeparationState::Failed : MeshSeparationState::Applied;
 	}
 
 	std::vector<meshsep::ShapeResult> PluginSystem::analyzeSeparation(const meshsep::Options& options) const
@@ -534,15 +655,40 @@ namespace hdt
 			}
 		}
 		std::unordered_map<RE::BSFixedString, int> componentByName;
+		std::unordered_map<RE::BSFixedString, int> boneByName;
 		for (std::size_t i = 0; i < bones.size(); ++i) {
 			componentByName[bones[i]->m_name] = find(static_cast<int>(i));
+			boneByName[bones[i]->m_name] = static_cast<int>(i);
 		}
+		std::unordered_map<const RE::BSTriShape*, RE::NiSkinPartition*> originals;
+		for (const auto& record : m_separated) {
+			if (record.shape && record.original) {
+				originals[record.shape.get()] = record.original.get();
+			}
+		}
+		meshsep::Options local = options;
+		std::unordered_set<std::uint64_t> brokenPairs;
+		for (const auto* spring : m_springs) {
+			const auto a = indexByBone.find(spring->m_boneA);
+			const auto b = indexByBone.find(spring->m_boneB);
+			if (spring->m_broken && a != indexByBone.end() && b != indexByBone.end()) {
+				brokenPairs.insert(meshsep::pairKey(a->second, b->second));
+			}
+		}
+		local.brokenPairs = &brokenPairs;
+		local.boneIndex = [&boneByName](const RE::BSFixedString& name) {
+			const auto found = boneByName.find(name);
+			return found == boneByName.end() ? -1 : found->second;
+		};
 		return meshsep::analyze(
 			m_root.get(), [&componentByName](const RE::BSFixedString& name) {
 				const auto found = componentByName.find(name);
-				return found == componentByName.end() ? -1 : found->second;
-			},
-			options);
+				return found == componentByName.end() ? -1 : found->second; },
+			local,
+			[&originals](RE::BSTriShape* shape) -> const RE::NiSkinPartition* {
+				const auto found = originals.find(shape);
+				return found == originals.end() ? nullptr : found->second;
+			});
 	}
 
 	PluginSystem* createPluginSystem(RE::NiNode* root, const SystemOptions& options)

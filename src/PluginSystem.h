@@ -60,15 +60,27 @@ namespace hdt
 		void setSpringOptions(std::uint32_t index, const SpringOptions& options) override;
 		void breakSpring(std::uint32_t index) override;
 		bool isSpringBroken(std::uint32_t index) const override;
+		void setMeshSeparation(const MeshSeparationOptions& options) override;
+		MeshSeparationState getMeshSeparationState() const override { return m_separationState; }
+		const MeshSeparationOptions& separationOptions() const { return m_separationOptions; }
 
 		std::vector<meshsep::ShapeResult> analyzeSeparation(const meshsep::Options& options) const;
+		void updateSeparation();
 
 	private:
+		struct RetiredEntry
+		{
+			RE::NiPointer<RE::NiSkinPartition> partition;
+			std::int32_t framesRemaining = 4;
+		};
+
 		~PluginSystem() = default;
 
 		SkyrimBone* bone(std::uint32_t index) const;
 		std::int32_t indexOf(const SkinnedMeshBone* bone) const;
 		void teardown();
+		void restoreSeparation();
+		void retire(std::vector<RE::NiPointer<RE::NiSkinPartition>>& partitions);
 
 		RE::BSTSmartPointer<SkyrimSystem> m_system;
 		std::shared_ptr<ExternalClaim> m_claim;
@@ -79,5 +91,10 @@ namespace hdt
 		std::vector<StiffSpringConstraint*> m_springs;
 		std::vector<std::uint8_t> m_pinned;
 		std::vector<float> m_massScale;
+		MeshSeparationOptions m_separationOptions;
+		bool m_separationDirty = false;
+		MeshSeparationState m_separationState = MeshSeparationState::None;
+		std::vector<meshsep::AppliedShape> m_separated;
+		std::vector<RetiredEntry> m_retired;
 	};
 }

@@ -102,6 +102,32 @@ namespace hdt
 		std::int32_t solverIterations{ 0 };
 	};
 
+	struct MeshSeparationOptions
+	{
+		// Set to sizeof(MeshSeparationOptions). Lets later versions append fields.
+		std::uint32_t size{ sizeof(MeshSeparationOptions) };
+		// Off by default. When on, torn cloth is drawn as separate pieces.
+		bool enabled{ false };
+		float threshold{ 0.5f };
+		float noise{ 0.1f };
+		std::uint32_t seed{ 0 };
+		// Smoothing passes over the tear edge: each pass moves a vertex to the piece most of its neighbours are in. 0 leaves the
+		// ragged edge; a few passes (1 to 4) give a cleaner cut. At most 16.
+		std::uint32_t smoothing{ 0 };
+		// Also give each torn shape its own vertex copy in which a vertex keeps only the bone weights of the piece it is in, so
+		// cloth near the tear is not dragged across the gap by bones on the other side. Costs one vertex buffer per torn shape; set
+		// false to keep the shared vertex buffer.
+		bool splitWeights{ true };
+	};
+
+	enum class MeshSeparationState : std::uint32_t
+	{
+		None,
+		Pending,
+		Applied,
+		Failed,
+	};
+
 	struct SystemOptions
 	{
 		// Set to sizeof(SystemOptions). A smaller size from an older header is accepted; later fields keep their default.
@@ -119,12 +145,12 @@ namespace hdt
 	//
 	// Where each call may be made:
 	// - Mutating calls (pinBone, unpinBone, setBodyState, setMassScale, applyCentralImpulse, applyForceField, setAngularFactor,
-	//   setWindFactor, setSpringOptions, breakSpring, setWorldContactEnabled): from a PluginBeforeWriteEvent listener, where the change reaches this frame's nodes, or from
+	//   setWindFactor, setSpringOptions, breakSpring, setMeshSeparation, setWorldContactEnabled): from a PluginBeforeWriteEvent listener, where the change reaches this frame's nodes, or from
 	//   PluginShutdownEvent. Not from PreStepEvent or PostStepEvent, which run on the simulation thread.
 	// - applyCentralForce: from a PreStepEvent listener (it accumulates until the end of that step) or
 	//   PluginBeforeWriteEvent.
 	// - Reads (bone queries, getBodyState, getInverseMass, getWindVelocity, getWindForce, getSpring, isBonePinned,
-	//   isBoneKinematic, isSpringBroken): also from PostStepEvent and PluginFrameSyncEvent listeners. Not from a PluginFrameEvent
+	//   isBoneKinematic, isSpringBroken, getMeshSeparationState): also from PostStepEvent and PluginFrameSyncEvent listeners. Not from a PluginFrameEvent
 	//   listener, where the step may still be running.
 	// - The frame calls and the capsule collider calls never go in a PluginBeforeWriteEvent listener: they take the lock
 	//   that event already holds.
@@ -226,6 +252,16 @@ namespace hdt
 		// for this system; recreate the system to restore it. The index stays valid. Call it from a PluginBeforeWriteEvent listener.
 		virtual void breakSpring(std::uint32_t index) = 0;
 		virtual bool isSpringBroken(std::uint32_t index) const = 0;
+
+		// @brief Turns automatic mesh separation on or off and sets its parameters. While enabled, after any breakSpring the
+		// system's skinned meshes are redrawn as separate pieces at the next frame. The original mesh data is never changed,
+		// other copies of the same NIF are unaffected, and a mesh that cannot be separated is left as it was and the state
+		// becomes Failed. Turning it off restores the original. Call it from a PluginBeforeWriteEvent listener.
+		virtual void setMeshSeparation(const MeshSeparationOptions& options) = 0;
+		// @brief None before use and after turning separation off; Pending after setMeshSeparation or a breakSpring while
+		// enabled, until the next frame's update; Applied when the meshes are drawn as separate pieces; Failed when a mesh
+		// could not be separated.
+		virtual MeshSeparationState getMeshSeparationState() const = 0;
 
 	protected:
 		~IPluginSystem() = default;

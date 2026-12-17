@@ -231,3 +231,18 @@ void hdt::PluginInterfaceImpl::destroyPluginSystems()
 	}
 	CapsuleColliders::instance().clear();
 }
+
+void hdt::PluginInterfaceImpl::updatePluginSystems()
+{
+	std::vector<PluginSystem*> systems;
+	{
+		std::lock_guard l(m_systemsMutex);
+		systems.reserve(m_pluginSystems.size());
+		for (auto* system : m_pluginSystems) {
+			systems.push_back(static_cast<PluginSystem*>(system));
+		}
+	}
+	for (auto* system : systems) {
+		system->updateSeparation();
+	}
+}

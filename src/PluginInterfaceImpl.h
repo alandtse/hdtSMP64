@@ -57,6 +57,7 @@ namespace hdt
 		void countSimulatedSystem(int delta) { m_simulatedSystems.fetch_add(delta, std::memory_order_relaxed); }
 		void destroyPluginSystems();
 		void forgetPluginSystem(IPluginSystem* system);
+		void updatePluginSystems();
 
 		void onPostPostLoad();
 
@@ -71,6 +72,7 @@ namespace hdt
 		{
 			const PluginBeforeWriteEvent e;
 			m_beforeWriteDispatcher.SendEvent(std::addressof(e));
+			updatePluginSystems();
 		}
 		void onShutdown()
 		{
