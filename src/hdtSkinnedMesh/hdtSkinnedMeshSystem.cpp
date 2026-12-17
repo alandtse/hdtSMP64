@@ -64,7 +64,7 @@ namespace hdt
 			for (auto* spring : m_springs) {
 				auto* a = spring->m_boneA;
 				auto* b = spring->m_boneB;
-				if (a && b && a != b && a->m_worldContact == SkinnedMeshBone::WorldContact::Surface &&
+				if (!spring->m_broken && a && b && a != b && a->m_worldContact == SkinnedMeshBone::WorldContact::Surface &&
 					b->m_worldContact == SkinnedMeshBone::WorldContact::Surface) {
 					ContactSegment segment;
 					segment.boneA = a;
@@ -185,7 +185,7 @@ namespace hdt
 		const auto add = [this](BoneScaleConstraint* c) {
 			if (auto* spring = dynamic_cast<StiffSpringConstraint*>(c)) {
 				m_springs.push_back(spring);
-				if (spring->m_hardLimit) {
+				if (spring->m_hardLimit && !spring->m_broken) {
 					m_hardSprings.push_back(spring);
 				}
 			}

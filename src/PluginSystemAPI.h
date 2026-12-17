@@ -119,12 +119,12 @@ namespace hdt
 	//
 	// Where each call may be made:
 	// - Mutating calls (pinBone, unpinBone, setBodyState, setMassScale, applyCentralImpulse, applyForceField, setAngularFactor,
-	//   setWindFactor, setSpringOptions, setWorldContactEnabled): from a PluginBeforeWriteEvent listener, where the change reaches this frame's nodes, or from
+	//   setWindFactor, setSpringOptions, breakSpring, setWorldContactEnabled): from a PluginBeforeWriteEvent listener, where the change reaches this frame's nodes, or from
 	//   PluginShutdownEvent. Not from PreStepEvent or PostStepEvent, which run on the simulation thread.
 	// - applyCentralForce: from a PreStepEvent listener (it accumulates until the end of that step) or
 	//   PluginBeforeWriteEvent.
 	// - Reads (bone queries, getBodyState, getInverseMass, getWindVelocity, getWindForce, getSpring, isBonePinned,
-	//   isBoneKinematic): also from PostStepEvent and PluginFrameSyncEvent listeners. Not from a PluginFrameEvent
+	//   isBoneKinematic, isSpringBroken): also from PostStepEvent and PluginFrameSyncEvent listeners. Not from a PluginFrameEvent
 	//   listener, where the step may still be running.
 	// - The frame calls and the capsule collider calls never go in a PluginBeforeWriteEvent listener: they take the lock
 	//   that event already holds.
@@ -221,6 +221,11 @@ namespace hdt
 		// @brief Switches the bone's <world-contact> on or off; it is on unless the XML gave the bone none. Use it to
 		// stop a bone that is cut away from keeping a wall out. Same context as pinBone.
 		virtual void setWorldContactEnabled(std::uint32_t index, bool enabled) = 0;
+
+		// @brief Tears the spring: it stops pulling, its limits stop acting and no contact segment is made along it. Permanent
+		// for this system; recreate the system to restore it. The index stays valid. Call it from a PluginBeforeWriteEvent listener.
+		virtual void breakSpring(std::uint32_t index) = 0;
+		virtual bool isSpringBroken(std::uint32_t index) const = 0;
 
 	protected:
 		~IPluginSystem() = default;
