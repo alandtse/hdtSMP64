@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <cstring>
+#include <unordered_map>
 
 namespace hdt
 {
@@ -504,6 +505,44 @@ namespace hdt
 	bool PluginSystem::isSpringBroken(std::uint32_t index) const
 	{
 		return index < m_springs.size() && m_springs[index]->m_broken;
+	}
+
+	std::vector<meshsep::ShapeResult> PluginSystem::analyzeSeparation(const meshsep::Options& options) const
+	{
+		if (!m_system) {
+			return {};
+		}
+		const auto& bones = m_system->getBones();
+		std::unordered_map<const SkinnedMeshBone*, int> indexByBone;
+		std::vector<int> parent(bones.size());
+		for (std::size_t i = 0; i < bones.size(); ++i) {
+			indexByBone[bones[i].get()] = static_cast<int>(i);
+			parent[i] = static_cast<int>(i);
+		}
+		const auto find = [&parent](int i) {
+			while (parent[i] != i) {
+				parent[i] = parent[parent[i]];
+				i = parent[i];
+			}
+			return i;
+		};
+		for (const auto* spring : m_springs) {
+			const auto a = indexByBone.find(spring->m_boneA);
+			const auto b = indexByBone.find(spring->m_boneB);
+			if (!spring->m_broken && a != indexByBone.end() && b != indexByBone.end()) {
+				parent[find(a->second)] = find(b->second);
+			}
+		}
+		std::unordered_map<RE::BSFixedString, int> componentByName;
+		for (std::size_t i = 0; i < bones.size(); ++i) {
+			componentByName[bones[i]->m_name] = find(static_cast<int>(i));
+		}
+		return meshsep::analyze(
+			m_root.get(), [&componentByName](const RE::BSFixedString& name) {
+				const auto found = componentByName.find(name);
+				return found == componentByName.end() ? -1 : found->second;
+			},
+			options);
 	}
 
 	PluginSystem* createPluginSystem(RE::NiNode* root, const SystemOptions& options)

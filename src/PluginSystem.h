@@ -1,5 +1,6 @@
 #pragma once
 
+#include "PluginMeshSeparation.h"
 #include "PluginSystemAPI.h"
 #include "hdtSkinnedMesh/hdtStiffSpringConstraint.h"
 #include "hdtSkyrimSystem.h"
@@ -59,6 +60,8 @@ namespace hdt
 		void setSpringOptions(std::uint32_t index, const SpringOptions& options) override;
 		void breakSpring(std::uint32_t index) override;
 		bool isSpringBroken(std::uint32_t index) const override;
+
+		std::vector<meshsep::ShapeResult> analyzeSeparation(const meshsep::Options& options) const;
 
 	private:
 		~PluginSystem() = default;
