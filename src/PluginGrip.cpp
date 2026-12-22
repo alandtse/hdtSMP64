@@ -7,6 +7,8 @@
 
 #include <algorithm>
 #include <cmath>
+#include <cstddef>
+#include <cstring>
 #include <unordered_map>
 
 namespace hdt
@@ -128,11 +130,14 @@ namespace hdt
 			for (std::size_t i = 0; i < bones.size(); ++i) {
 				const auto& chain = system->m_gripBones[i];
 				auto& bone = bones[i];
-				if (chain.parent < 0 || chain.root < 0 || bone->m_rig.isStaticOrKinematicObject()) {
+				const bool plugin = *system->m_gripKind == MeshKind::Prop;
+				const bool chained = chain.parent >= 0 && chain.root >= 0;
+				// Cloth rigs often hang every bone straight off the prop root, so a plugin bone outside a chain is listed too.
+				if ((!chained && !plugin) || bone->m_rig.isStaticOrKinematicObject()) {
 					continue;
 				}
-				const btVector3 start = bones[chain.parent]->m_rig.getWorldTransform().getOrigin();
 				const btVector3 end = bone->m_rig.getWorldTransform().getOrigin();
+				const btVector3 start = chained ? bones[chain.parent]->m_rig.getWorldTransform().getOrigin() : end;
 				const float distance = distanceToSegment(point, start, end);
 				if (distance > radius) {
 					continue;
@@ -142,21 +147,28 @@ namespace hdt
 				f.segment.system = system->m_gripId;
 				f.segment.generation = 1;
 				f.segment.bone = static_cast<std::uint32_t>(i);
-				f.segment.strand = static_cast<std::uint32_t>(chain.top);
-				f.segment.kind = *system->m_gripKind == MeshKind::HeadPart ? StrandKind::HeadPart : StrandKind::Armor;
+				f.segment.strand = static_cast<std::uint32_t>(chained ? chain.top : i);
+				f.segment.kind = plugin ? StrandKind::Plugin : *system->m_gripKind == MeshKind::HeadPart ? StrandKind::HeadPart :
+				                                                                                           StrandKind::Armor;
 				f.segment.start = fromBt(start);
 				f.segment.end = fromBt(end);
-				const float rootRest = system->m_gripBones[chain.root].restLength;
-				f.segment.restLengthStart = std::max(0.0f, system->m_gripBones[chain.parent].restLength - rootRest);
-				f.segment.restLengthEnd = std::max(0.0f, chain.restLength - rootRest);
-				f.segment.root = fromBt(bones[chain.root]->m_rig.getWorldTransform().getOrigin());
+				f.segment.root = fromBt(end);
+				if (chained) {
+					const float rootRest = system->m_gripBones[chain.root].restLength;
+					f.segment.restLengthStart = std::max(0.0f, system->m_gripBones[chain.parent].restLength - rootRest);
+					f.segment.restLengthEnd = std::max(0.0f, chain.restLength - rootRest);
+					f.segment.root = fromBt(bones[chain.root]->m_rig.getWorldTransform().getOrigin());
+				}
 				found.push_back(f);
 			}
 		}
 		std::sort(found.begin(), found.end(), [](const Found& a, const Found& b) { return a.distance < b.distance; });
-		if (out) {
-			for (std::uint32_t i = 0; i < capacity && i < found.size(); ++i) {
-				out[i] = found[i].segment;
+		if (out && capacity > 0 && out->size >= sizeof(StrandSegment)) {
+			const std::uint32_t stride = out->size;
+			auto* cursor = reinterpret_cast<std::byte*>(out);
+			for (std::uint32_t i = 0; i < capacity && i < found.size(); ++i, cursor += stride) {
+				found[i].segment.size = stride;
+				std::memcpy(cursor, &found[i].segment, sizeof(StrandSegment));
 			}
 		}
 		return static_cast<std::uint32_t>(found.size());

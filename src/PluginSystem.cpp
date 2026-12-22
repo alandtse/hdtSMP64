@@ -60,8 +60,8 @@ namespace hdt
 		}
 	}
 
-	PluginSystem::PluginSystem(RE::NiPointer<RE::NiNode> root, std::string physicsFile, bool offerToOwners) :
-		m_root(std::move(root)), m_physicsFile(std::move(physicsFile)), m_offerToOwners(offerToOwners)
+	PluginSystem::PluginSystem(RE::NiPointer<RE::NiNode> root, std::string physicsFile, bool offerToOwners, std::uint64_t gripFlags) :
+		m_root(std::move(root)), m_physicsFile(std::move(physicsFile)), m_offerToOwners(offerToOwners), m_gripFlags(gripFlags)
 	{}
 
 	bool PluginSystem::build()
@@ -106,6 +106,9 @@ namespace hdt
 			}
 		}
 		m_system->m_capsuleCollisions = true;
+		if (m_gripFlags & kGripBones) {
+			m_system->m_gripKind = MeshKind::Prop;
+		}
 		m_pinned.assign(m_system->getBones().size(), 0);
 		m_massScale.assign(m_system->getBones().size(), 1.0f);
 		setSimulated(true);
@@ -210,6 +213,7 @@ namespace hdt
 		if (b->m_rig.isStaticOrKinematicObject()) {
 			return;
 		}
+		m_system->m_gripBones.clear();  // the grip chains start below pinned bones
 		b->m_rig.setCollisionFlags(b->m_rig.getCollisionFlags() | btCollisionObject::CF_KINEMATIC_OBJECT);
 		zeroMotion(b->m_rig);
 		SkyrimPhysicsWorld::get()->updateConstraintsForBone(b);
@@ -234,6 +238,7 @@ namespace hdt
 		if (b->m_rig.getInvMass() <= 0.0f) {
 			return;
 		}
+		m_system->m_gripBones.clear();  // the grip chains start below pinned bones
 		b->m_rig.setCollisionFlags(b->m_rig.getCollisionFlags() & ~btCollisionObject::CF_KINEMATIC_OBJECT);
 		zeroMotion(b->m_rig);
 		SkyrimPhysicsWorld::get()->updateConstraintsForBone(b);
@@ -507,7 +512,7 @@ namespace hdt
 		}
 		const bool offer = options.size >= offsetof(SystemOptions, offerToOwners) + sizeof(accepted.offerToOwners) && accepted.offerToOwners;
 
-		auto* result = new PluginSystem(RE::NiPointer<RE::NiNode>(root), std::move(file), offer);
+		auto* result = new PluginSystem(RE::NiPointer<RE::NiNode>(root), std::move(file), offer, accepted.gripFlags);
 		if (!result->build()) {
 			result->destroy();
 			return nullptr;
