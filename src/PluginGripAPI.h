@@ -4,18 +4,21 @@
 
 #include <cstdint>
 
-// Lets one grip layer, such as a VR hand mod, take hold of the hair and armor strands hdtSMP64 simulates. hdtSMP64 reports where
-// strands are and holds points of them where the caller says; picking, hand tracking and any VR input stay with the caller.
+// Lets one grip layer, such as a VR hand mod, take hold of the hair and armor strands hdtSMP64 simulates, and of the bones of
+// plugin systems built with kGripBones. hdtSMP64 reports where strands are and holds points of them where the caller says;
+// picking, hand tracking and any VR input stay with the caller.
 // Every call is made on the main thread, from a PluginFrameEvent listener, and blocks until a running step finishes.
 namespace hdt
 {
 	enum class StrandKind : std::uint8_t
 	{
 		Armor,
-		HeadPart
+		HeadPart,
+		Plugin  // a plugin system; expect new values after this one
 	};
 
-	// A stretch of hair or armor strand: the part between a bone and the bone above it.
+	// A stretch of strand: the part between a bone and the bone above it. A plugin system's bone with no pinned bone above it
+	// is a point: start, end and root are the bone and the rest lengths are 0.
 	struct StrandSegment
 	{
 		std::uint32_t size = sizeof(StrandSegment);
@@ -58,8 +61,9 @@ namespace hdt
 	class IGripService
 	{
 	public:
-		// @brief Writes the strand segments of hdtSMP64-simulated hair and armor whose segment lies within radius of center, nearest
-		// first, and returns how many there are; at most capacity are written. Systems a mesh owner claimed and plugin systems are not listed.
+		// @brief Writes the strand segments of hdtSMP64-simulated hair, armor and kGripBones plugin systems that lie within radius of
+		// center, nearest first, and returns how many there are; at most capacity are written. out is stepped by out[0].size, so a
+		// caller built against another version of StrandSegment stays safe. Systems a mesh owner claimed are not listed.
 		virtual std::uint32_t queryStrands(const Vec3& center, float radius, StrandSegment* out, std::uint32_t capacity) = 0;
 		// @brief Starts or moves a hold; at most 12 per hand. handle is 0 when refused (stale system, a bone that is not simulated, hand full).
 		virtual StrandHoldState beginHold(const StrandHold& hold) = 0;
